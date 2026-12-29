@@ -1,0 +1,1726 @@
+/**
+ * SyntaxionBlocks admin — field builder and options-page values screens.
+ *
+ * The layout is a three-pane shell: a list rail, a field canvas, and a right
+ * inspector. Field settings live in the inspector rather than expanding inline,
+ * so editing a field no longer reflows the list underneath it.
+ *
+ * Both screens opt into the shell by way of the `sb-fullbleed` body class, which
+ * cancels the wp-admin content padding so the panes can reach the window edges.
+ */
+
+/* ---- fonts ------------------------------------------------------------ */
+
+/* Self-hosted: the plugin makes no third-party requests. See fonts/README.md.
+   Geist and Geist Mono are the Syntaxion design system's two faces. */
+
+/* Geist ships as one variable file covering every weight we use. */
+@font-face {
+	font-family: "Geist";
+	font-style: normal;
+	font-weight: 100 900;
+	font-display: swap;
+	src: url( "fonts/geist-variable.woff2" ) format( "woff2" );
+}
+@font-face {
+	font-family: "Geist Mono";
+	font-style: normal;
+	font-weight: 400;
+	font-display: swap;
+	src: url( "fonts/geist-mono-400.woff2" ) format( "woff2" );
+}
+@font-face {
+	font-family: "Geist Mono";
+	font-style: normal;
+	font-weight: 500;
+	font-display: swap;
+	src: url( "fonts/geist-mono-500.woff2" ) format( "woff2" );
+}
+
+/* ---- tokens ----------------------------------------------------------- */
+
+.sb-app,
+.sb-vals {
+	/* Syntaxion design system: near-black ink, one hot pink accent, flat
+	   surfaces separated by hairlines. Values mirror the shared tokens.css. */
+	--sb-accent: #e63864; /* brand pink: fills, icons, focus rings */
+	--sb-accent-dark: #d12a55; /* accent-hover; also the fill behind small white labels (5.0:1) */
+	--sb-accent-darker: #c2234c;
+	--sb-accent-text: #c2234c; /* accent for text under 24px (5:1 on white) */
+	--sb-accent-border: color-mix( in srgb, #e63864 40%, transparent );
+	--sb-accent-chip: rgba( 230, 56, 100, 0.16 );
+	--sb-accent-soft: rgba( 230, 56, 100, 0.1 ); /* accent-wash */
+	--sb-accent-row: rgba( 230, 56, 100, 0.06 );
+
+	--sb-warn: #b45309;
+	--sb-warn-border: color-mix( in srgb, #b45309 35%, transparent );
+	--sb-warn-bg: rgba( 245, 158, 11, 0.1 );
+	--sb-warn-bg-soft: rgba( 245, 158, 11, 0.06 );
+	--sb-danger: #b91c1c;
+	--sb-danger-bg: rgba( 239, 68, 68, 0.1 );
+
+	--sb-ink: #0a0a14; /* foreground */
+	--sb-ink-2: #2a2a38;
+	--sb-ink-3: #5a5a6e; /* muted */
+	--sb-ink-4: #5a5a6e;
+	--sb-label: #5a5a6e;
+	--sb-muted: #5a5a6e;
+	--sb-faint: #7a7a8e;
+	--sb-icon: #9a9ab0;
+
+	--sb-page: #f7f7fb; /* surface */
+	--sb-surface: #fff; /* background */
+	--sb-sunken: #f7f7fb;
+	--sb-tint: #f0f0f6;
+
+	--sb-line: #e7e7ee; /* border */
+	--sb-line-soft: #efeff4;
+	--sb-line-2: #e7e7ee;
+	--sb-control: #dcdce6;
+	--sb-dash: #d2d2de;
+
+	/* Field-type chip accents: status hues at a 10% wash, labels at AA. */
+	--sb-c-neutral-bg: #f0f0f6;
+	--sb-c-neutral-fg: #4a4a5e;
+	--sb-c-green-bg: rgba( 16, 185, 129, 0.1 );
+	--sb-c-green-fg: #047857;
+	--sb-c-pink-bg: rgba( 230, 56, 100, 0.1 );
+	--sb-c-pink-fg: #c2234c;
+	--sb-c-purple-bg: rgba( 124, 58, 237, 0.1 );
+	--sb-c-purple-fg: #6d28d9;
+	--sb-c-blue-bg: rgba( 59, 130, 246, 0.1 );
+	--sb-c-blue-fg: #1d4ed8;
+
+	--sb-r-sm: 6px; /* radius-md: badges, chips */
+	--sb-r: 8px; /* radius-lg: inputs, controls */
+	--sb-r-md: 8px;
+	--sb-r-lg: 16px; /* radius-2xl: cards, panels */
+	--sb-r-xl: 16px;
+	--sb-r-full: 9999px; /* every button */
+
+	--sb-h-sm: 28px;
+	--sb-h: 30px;
+	--sb-h-lg: 32px;
+
+	/* Flat by rule: hairlines separate things, not shadows. Only floating
+	   things (popovers, menus) get shadow-pop. */
+	--sb-shadow: none;
+	--sb-shadow-pop: 0 12px 32px -12px rgba( 10, 10, 20, 0.18 );
+
+	--sb-sans: "Geist", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+	--sb-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+	/* The wp toolbar is 32px on desktop and 46px on small screens. */
+	--sb-toolbar: 32px;
+
+	font-family: var( --sb-sans );
+	font-size: 13px;
+	line-height: 1.45;
+	color: var( --sb-ink );
+	-webkit-font-smoothing: antialiased;
+}
+
+@media screen and ( max-width: 782px ) {
+	.sb-app,
+	.sb-vals {
+		--sb-toolbar: 46px;
+	}
+}
+
+/* ---- wp-admin chrome -------------------------------------------------- */
+
+/* The panes reach the window edges, so the usual content padding has to go. */
+.sb-fullbleed #wpcontent {
+	padding-left: 0;
+}
+.sb-fullbleed #wpbody-content {
+	padding-bottom: 0;
+}
+.sb-fullbleed #wpbody-content .wrap {
+	margin: 0;
+}
+.sb-fullbleed #wpfooter {
+	display: none;
+}
+.sb-fullbleed.auto-fold #wpcontent {
+	padding-left: 0;
+}
+
+.sb-app *,
+.sb-vals * {
+	box-sizing: border-box;
+}
+.sb-app input,
+.sb-app select,
+.sb-app textarea,
+.sb-app button,
+.sb-vals input,
+.sb-vals select,
+.sb-vals textarea,
+.sb-vals button {
+	font-family: inherit;
+}
+
+/* ---- buttons ---------------------------------------------------------- */
+
+.sb-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 5px;
+	height: var( --sb-h );
+	padding: 0 12px;
+	border: 1px solid var( --sb-control );
+	border-radius: var( --sb-r-full );
+	background: var( --sb-surface );
+	color: var( --sb-ink-2 );
+	font-size: 12.5px;
+	line-height: 1;
+	cursor: pointer;
+	white-space: nowrap;
+	text-decoration: none;
+}
+.sb-btn:hover:not( :disabled ) {
+	background: var( --sb-page );
+	color: var( --sb-ink );
+}
+.sb-btn:disabled {
+	opacity: 0.55;
+	cursor: default;
+}
+.sb-btn .dashicons {
+	font-size: 15px;
+	width: 15px;
+	height: 15px;
+}
+
+.sb-btn--primary {
+	border-color: var( --sb-accent-dark );
+	background: var( --sb-accent-dark );
+	color: #fff;
+	font-weight: 500;
+}
+.sb-btn--primary:hover:not( :disabled ) {
+	background: var( --sb-accent-darker );
+	border-color: var( --sb-accent-darker );
+	color: #fff;
+}
+
+.sb-btn--ghost {
+	border-color: transparent;
+	background: transparent;
+}
+.sb-btn--ghost:hover:not( :disabled ) {
+	background: var( --sb-tint );
+}
+
+.sb-btn--danger {
+	border-color: transparent;
+	background: transparent;
+	color: var( --sb-danger );
+}
+.sb-btn--danger:hover:not( :disabled ) {
+	background: var( --sb-danger-bg );
+	color: var( --sb-danger );
+}
+
+.sb-btn--dashed {
+	border-style: dashed;
+	border-color: var( --sb-dash );
+	background: transparent;
+	color: var( --sb-ink-4 );
+}
+.sb-btn--dashed:hover:not( :disabled ) {
+	border-color: var( --sb-accent );
+	color: var( --sb-accent-darker );
+	background: transparent;
+}
+
+/* The canvas "Settings" button, while the inspector is showing them. */
+.sb-btn.is-active {
+	border-color: var( --sb-accent-border );
+	background: var( --sb-accent-soft );
+	color: var( --sb-accent-darker );
+}
+
+.sb-btn--sm {
+	height: var( --sb-h-sm );
+	padding: 0 10px;
+	font-size: 12px;
+}
+.sb-btn--lg {
+	height: var( --sb-h-lg );
+	padding: 0 14px;
+}
+.sb-btn--block {
+	width: 100%;
+}
+
+.sb-btn--icon {
+	width: 26px;
+	height: 26px;
+	padding: 0;
+	border-color: transparent;
+	background: transparent;
+	color: var( --sb-icon );
+}
+.sb-btn--icon:hover:not( :disabled ) {
+	background: var( --sb-tint );
+	color: var( --sb-ink-2 );
+}
+.sb-btn--icon.is-destructive:hover:not( :disabled ) {
+	background: var( --sb-danger-bg );
+	color: var( --sb-danger );
+}
+
+.sb-app :focus-visible,
+.sb-vals :focus-visible {
+	outline: 2px solid var( --sb-accent );
+	outline-offset: 1px;
+}
+
+/* ---- shell ------------------------------------------------------------ */
+
+.sb-app {
+	display: flex;
+	flex-direction: column;
+	height: calc( 100vh - var( --sb-toolbar ) );
+	min-height: 520px;
+	background: var( --sb-page );
+}
+
+/* WordPress prints admin notices — the core update nag, other plugins'
+   messages — into #wpbody-content above the app. Sized to the whole window,
+   the app was pushed down by them and its footer (Save, Cancel) ended up just
+   below the fold. So the content area is made a column exactly one window tall
+   and the app takes whatever the notices leave. Narrow screens scroll the page
+   instead (see the end of this file), so this stops where that starts. The
+   admin bar is always 32px at these widths; --sb-toolbar is scoped to the app,
+   so it can't be read up here. */
+@media screen and ( min-width: 1181px ) {
+	.sb-fullbleed #wpbody-content:has( .sb-app ) {
+		display: flex;
+		flex-direction: column;
+		height: calc( 100vh - 32px );
+	}
+	.sb-fullbleed #wpbody-content:has( .sb-app ) > .wrap,
+	#syntaxionblocks-admin-root {
+		flex: 1 1 auto;
+		display: flex;
+		flex-direction: column;
+		min-height: 0;
+	}
+	.sb-app {
+		flex: 1 1 auto;
+		height: auto;
+		min-height: 360px;
+	}
+}
+
+.sb-app__bar {
+	flex: 0 0 auto;
+	display: flex;
+	align-items: center;
+	gap: 16px;
+	height: 52px;
+	padding: 0 16px;
+	background: var( --sb-surface );
+	border-bottom: 1px solid var( --sb-line );
+}
+.sb-app__spacer {
+	flex: 1 1 auto;
+}
+.sb-app__actions {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.sb-brand {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+/* The product has no mark yet, so the name is set in type alone. */
+.sb-brand__name {
+	font-weight: 600;
+	font-size: 15px;
+	letter-spacing: -0.025em;
+}
+.sb-brand__version {
+	font-family: var( --sb-mono );
+	font-size: 10.5px;
+	color: var( --sb-ink-3 );
+	background: var( --sb-tint );
+	border: 1px solid var( --sb-line );
+	padding: 1px 5px;
+	border-radius: var( --sb-r-sm );
+}
+
+/* Segmented control — the blocks/options switch and the inspector tabs. */
+.sb-seg {
+	display: flex;
+	gap: 2px;
+	padding: 2px;
+	background: var( --sb-tint );
+	border: 1px solid var( --sb-line );
+	border-radius: 8px;
+}
+.sb-seg__btn {
+	padding: 4px 12px;
+	border: 0;
+	border-radius: 6px;
+	background: transparent;
+	color: var( --sb-ink-3 );
+	font-size: 12.5px;
+	font-weight: 500;
+	cursor: pointer;
+	white-space: nowrap;
+}
+.sb-seg__btn:hover {
+	color: var( --sb-ink );
+}
+.sb-seg__btn.is-active {
+	background: var( --sb-surface );
+	color: var( --sb-ink );
+	box-shadow: var( --sb-shadow-pop );
+}
+.sb-seg--fill {
+	width: 100%;
+	margin-bottom: 12px;
+}
+
+/* Free edition only: the one plain line under the field-type picker that says
+ * what Pro adds. Quiet on purpose — this is an answer to "where is the
+ * repeater?", not an advert, and the builder is a tool someone is working in.
+ * The free build lists only the types it has. */
+.sb-pro-note {
+	margin: -4px 0 4px;
+	font-size: 11.5px;
+	line-height: 1.5;
+	color: var( --sb-ink-3 );
+}
+.sb-pro-note a {
+	color: inherit;
+	text-decoration: underline;
+}
+
+.sb-seg--fill .sb-seg__btn {
+	flex: 1;
+	padding: 4px 8px;
+	font-size: 12px;
+}
+.sb-seg__count {
+	color: var( --sb-warn );
+	font-weight: 600;
+}
+
+.sb-app__body {
+	flex: 1 1 auto;
+	display: flex;
+	min-height: 0;
+}
+
+/* ---- rail ------------------------------------------------------------- */
+
+.sb-rail {
+	position: relative;
+	flex: 0 0 var( --sb-rail-w, 244px );
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+	/* Without this the flex item's automatic minimum size floors it at the
+	   content's min-content width, and a long block title widens the whole pane
+	   instead of ellipsing inside it. */
+	min-width: 0;
+	background: var( --sb-surface );
+	border-right: 1px solid var( --sb-line );
+}
+.sb-rail__search {
+	padding: 10px 12px;
+	border-bottom: 1px solid var( --sb-line-soft );
+	position: relative;
+}
+.sb-rail__search .dashicons {
+	position: absolute;
+	left: 20px;
+	top: 17px;
+	font-size: 15px;
+	width: 15px;
+	height: 15px;
+	color: var( --sb-muted );
+	pointer-events: none;
+}
+.sb-rail__search input {
+	width: 100%;
+	height: var( --sb-h );
+	padding: 0 8px 0 28px;
+	border: 1px solid var( --sb-control );
+	border-radius: var( --sb-r );
+	background: var( --sb-sunken );
+	font-size: 12.5px;
+	color: var( --sb-ink );
+}
+.sb-rail__head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 10px 14px 6px;
+}
+.sb-rail__list {
+	flex: 1 1 auto;
+	overflow: auto;
+	padding: 0 8px 12px;
+	margin: 0;
+	list-style: none;
+}
+.sb-rail__list li {
+	margin: 0;
+}
+.sb-rail__foot {
+	flex: 0 0 auto;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 10px 12px;
+	border-top: 1px solid var( --sb-line-soft );
+	font-size: 11px;
+	color: var( --sb-muted );
+}
+.sb-rail__foot .dashicons {
+	font-size: 14px;
+	width: 14px;
+	height: 14px;
+	flex: 0 0 auto;
+}
+
+.sb-eyebrow {
+	font-size: 10.5px;
+	font-weight: 600;
+	letter-spacing: 0.07em;
+	text-transform: uppercase;
+	color: var( --sb-label );
+}
+.sb-count {
+	font-size: 11px;
+	color: var( --sb-muted );
+}
+
+.sb-item {
+	display: flex;
+	align-items: center;
+	gap: 9px;
+	width: 100%;
+	padding: 7px 9px;
+	margin-bottom: 2px;
+	border: 0;
+	border-radius: 8px;
+	background: transparent;
+	text-align: left;
+	cursor: pointer;
+	color: var( --sb-ink );
+}
+.sb-item:hover {
+	background: var( --sb-page );
+}
+.sb-item.is-active {
+	background: var( --sb-accent-row );
+}
+.sb-item__chip {
+	flex: 0 0 auto;
+	width: 24px;
+	height: 24px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	border-radius: 6px;
+	background: var( --sb-tint );
+	color: var( --sb-ink-4 );
+}
+.sb-item.is-active .sb-item__chip {
+	background: var( --sb-accent-chip );
+	color: var( --sb-accent-text );
+}
+.sb-item__chip .dashicons {
+	font-size: 15px;
+	width: 15px;
+	height: 15px;
+}
+.sb-item__text {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+.sb-item__title {
+	display: block;
+	font-size: 12.5px;
+	font-weight: 500;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.sb-item.is-active .sb-item__title {
+	font-weight: 600;
+}
+.sb-item__meta {
+	display: block;
+	font-family: var( --sb-mono );
+	font-size: 10.5px;
+	color: var( --sb-muted );
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.sb-item__flag {
+	flex: 0 0 auto;
+	width: 16px;
+	height: 16px;
+	border-radius: 50%;
+	background: var( --sb-warn-bg );
+	color: var( --sb-warn );
+	font-size: 10px;
+	font-weight: 700;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+}
+
+/* ---- pane resize handles ---------------------------------------------- */
+
+/* A strip straddling the pane's border: wide enough to grab, invisible until
+   hovered or focused, when it draws over the border in the accent colour. */
+.sb-resizer {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	z-index: 6;
+	width: 9px;
+	cursor: col-resize;
+	touch-action: none;
+}
+.sb-resizer--right {
+	right: -5px;
+}
+.sb-resizer--left {
+	left: -5px;
+}
+.sb-resizer::after {
+	content: "";
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	left: 3px;
+	width: 3px;
+	background: transparent;
+	transition: background-color 0.12s;
+}
+.sb-resizer:hover::after,
+.sb-resizer:focus-visible::after,
+.sb-is-resizing .sb-resizer:active::after {
+	background: var( --sb-accent );
+}
+.sb-resizer:focus {
+	outline: none;
+}
+/* While dragging, the pointer may leave the handle: keep the cursor and stop
+   the drag selecting text across the screen. */
+.sb-is-resizing,
+.sb-is-resizing * {
+	cursor: col-resize !important;
+	user-select: none !important;
+}
+
+/* ---- canvas ----------------------------------------------------------- */
+
+.sb-canvas {
+	flex: 1 1 auto;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+}
+.sb-canvas__scroll {
+	flex: 1 1 auto;
+	overflow: auto;
+	padding: 18px 20px 24px;
+}
+.sb-canvas__foot {
+	flex: 0 0 auto;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 10px 20px;
+	background: var( --sb-surface );
+	border-top: 1px solid var( --sb-line );
+}
+.sb-canvas__note {
+	flex: 1 1 auto;
+	font-size: 11.5px;
+	color: var( --sb-muted );
+	text-align: right;
+}
+.sb-canvas__note.is-dirty {
+	color: var( --sb-warn );
+}
+
+.sb-doc {
+	display: flex;
+	align-items: flex-start;
+	gap: 12px;
+	width: 100%;
+	margin-bottom: 14px;
+	padding: 0;
+	border: 0;
+	background: none;
+	text-align: left;
+	cursor: pointer;
+	color: inherit;
+}
+.sb-doc__icon {
+	flex: 0 0 auto;
+	width: 36px;
+	height: 36px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	border-radius: 10px;
+	background: var( --sb-accent-soft );
+	color: var( --sb-accent-text );
+}
+.sb-doc__icon .dashicons {
+	font-size: 20px;
+	width: 20px;
+	height: 20px;
+}
+.sb-doc__text {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+.sb-doc__line {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex-wrap: wrap;
+}
+.sb-doc__title {
+	margin: 0;
+	font-size: 18px;
+	font-weight: 600;
+	letter-spacing: -0.01em;
+	line-height: 1.25;
+}
+.sb-doc__slug {
+	font-family: var( --sb-mono );
+	font-size: 11px;
+	color: var( --sb-ink-3 );
+	background: var( --sb-surface );
+	border: 1px solid var( --sb-line );
+	padding: 2px 7px;
+	border-radius: 6px;
+}
+.sb-doc__desc {
+	margin: 2px 0 0;
+	font-size: 12.5px;
+	color: var( --sb-ink-3 );
+}
+.sb-doc__edit {
+	flex: 0 0 auto;
+}
+
+/* Breadcrumb — the trail into a repeater's subfields or a layout's fields. */
+.sb-crumbs {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin-bottom: 10px;
+	font-size: 12px;
+	color: var( --sb-muted );
+}
+.sb-crumbs__trail {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	flex-wrap: wrap;
+	min-width: 0;
+}
+.sb-crumbs__settings {
+	flex: 0 0 auto;
+}
+.sb-crumbs__btn {
+	border: 0;
+	background: none;
+	padding: 2px 4px;
+	border-radius: var( --sb-r-sm );
+	color: var( --sb-accent-text );
+	font-size: 12px;
+	cursor: pointer;
+}
+.sb-crumbs__btn:hover {
+	background: var( --sb-accent-soft );
+}
+.sb-crumbs__here {
+	padding: 2px 4px;
+	color: var( --sb-ink-2 );
+	font-weight: 600;
+}
+.sb-crumbs__sep {
+	color: var( --sb-icon );
+}
+.sb-crumbs__kind {
+	font-family: var( --sb-mono );
+	font-size: 10.5px;
+	color: var( --sb-muted );
+}
+
+.sb-sectionhead {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	margin-bottom: 8px;
+}
+.sb-sectionhead__rule {
+	flex: 1 1 auto;
+	height: 1px;
+	background: var( --sb-line );
+}
+
+/* ---- field rows ------------------------------------------------------- */
+
+.sb-rows {
+	position: relative;
+}
+.sb-rowwrap {
+	position: relative;
+	margin-bottom: 5px;
+}
+/* Live drag reorder: rows the dragged one passes slide aside to open a gap
+   where it will land; the dragged row lifts and follows the pointer. */
+.sb-is-sorting > .sb-rowwrap {
+	transition: transform 160ms ease;
+	user-select: none;
+}
+.sb-is-sorting > .sb-rowwrap.sb-is-lifted {
+	z-index: 10;
+	transition: none;
+}
+.sb-is-sorting > .sb-is-lifted .sb-row {
+	background: var( --sb-surface );
+	border-color: var( --sb-accent );
+	box-shadow: var( --sb-shadow-pop );
+}
+.sb-is-sorting,
+.sb-is-sorting * {
+	cursor: grabbing !important;
+}
+
+/* Moving a field between levels. Dropping on the middle of a repeater or
+   flexible row puts it inside; the overlay says where (one target per layout
+   for flexible content). Dropping on a breadcrumb moves it out to that level. */
+.sb-into {
+	display: none;
+	position: absolute;
+	inset: 0;
+	z-index: 5;
+	align-items: stretch;
+	gap: 4px;
+	padding: 3px;
+	border: 1.5px dashed var( --sb-accent );
+	border-radius: var( --sb-r-md );
+	background: var( --sb-accent-soft );
+	font-size: 12px;
+	font-weight: 600;
+	color: var( --sb-accent-text );
+}
+.sb-is-sorting > .sb-rowwrap.sb-is-dropinto > .sb-into {
+	display: flex;
+}
+.sb-into__lead,
+.sb-into__none {
+	display: flex;
+	align-items: center;
+	padding: 0 8px;
+	white-space: nowrap;
+	font-weight: 500;
+	color: var( --sb-ink-3 );
+}
+.sb-into__zone {
+	flex: 1 1 0;
+	min-width: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 0 8px;
+	border-radius: var( --sb-r );
+	background: var( --sb-surface );
+	border: 1px solid var( --sb-accent-border );
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.sb-into__zone.is-only,
+.sb-into__zone.is-hot {
+	background: var( --sb-accent );
+	border-color: var( --sb-accent );
+	color: #fff;
+}
+/* Over a move target, the dragged row turns see-through so the target shows. */
+.sb-is-sorting.sb-is-targeting > .sb-rowwrap.sb-is-lifted {
+	opacity: 0.55;
+}
+.sb-is-dragging-field .sb-crumbs__btn[data-sb-crumb] {
+	outline: 1.5px dashed var( --sb-accent-border );
+	outline-offset: -1px;
+}
+.sb-crumbs__btn.sb-is-dropout {
+	background: var( --sb-accent );
+	color: #fff;
+	outline-color: var( --sb-accent );
+}
+.sb-moveto {
+	margin-top: 18px;
+	padding-top: 14px;
+	border-top: 1px solid var( --sb-line );
+}
+
+.sb-row {
+	display: flex;
+	align-items: center;
+	gap: 9px;
+	width: 100%;
+	padding: 7px 10px;
+	border: 1px solid var( --sb-line-2 );
+	border-radius: var( --sb-r-md );
+	background: var( --sb-sunken );
+	cursor: pointer;
+	text-align: left;
+	color: inherit;
+}
+.sb-row:hover {
+	background: var( --sb-surface );
+}
+.sb-row.is-selected {
+	background: var( --sb-surface );
+	border-color: var( --sb-accent-border );
+	box-shadow: var( --sb-shadow );
+}
+.sb-row__drag {
+	flex: 0 0 auto;
+	color: var( --sb-icon );
+	cursor: grab;
+	touch-action: none;
+	user-select: none;
+	background: none;
+	border: 0;
+	padding: 0;
+	display: flex;
+	align-items: center;
+}
+.sb-row__drag:hover {
+	color: var( --sb-accent );
+}
+.sb-row__drag:active {
+	cursor: grabbing;
+}
+.sb-row__drag .dashicons {
+	font-size: 15px;
+	width: 15px;
+	height: 15px;
+}
+.sb-row__chip {
+	flex: 0 0 auto;
+	width: 26px;
+	height: 26px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	border-radius: var( --sb-r );
+	background: var( --sb-c-neutral-bg );
+	color: var( --sb-c-neutral-fg );
+}
+.sb-row__chip .dashicons {
+	font-size: 15px;
+	width: 15px;
+	height: 15px;
+}
+.sb-row__main {
+	flex: 1 1 auto;
+	min-width: 0;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	background: none;
+	border: 0;
+	padding: 0;
+	cursor: pointer;
+	text-align: left;
+	color: inherit;
+}
+.sb-row__label {
+	font-size: 12.5px;
+	font-weight: 600;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.sb-row__key {
+	font-family: var( --sb-mono );
+	font-size: 10.5px;
+	color: var( --sb-ink-4 );
+	background: var( --sb-tint );
+	padding: 1px 5px;
+	border-radius: var( --sb-r-sm );
+	white-space: nowrap;
+}
+.sb-row__if {
+	display: inline-flex;
+	align-items: center;
+	padding: 1px 6px;
+	border-radius: var( --sb-r-sm );
+	background: var( --sb-warn-bg );
+	color: var( --sb-warn );
+	font-size: 9.5px;
+	font-weight: 700;
+	letter-spacing: 0.08em;
+}
+.sb-row__type {
+	flex: 0 0 auto;
+	font-size: 10.5px;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+	color: var( --sb-faint );
+}
+.sb-row__tools {
+	flex: 0 0 auto;
+	display: flex;
+	align-items: center;
+	gap: 1px;
+}
+
+/* Per-type chip accents, matching the type groups in the field list. */
+.sb-row__chip[ data-type="text" ],
+.sb-row__chip[ data-type="textarea" ],
+.sb-row__chip[ data-type="rich" ],
+.sb-row__chip[ data-type="email" ],
+.sb-row__chip[ data-type="url" ],
+.sb-row__chip[ data-type="date" ],
+.sb-item__chip[ data-type="text" ] {
+	background: var( --sb-accent-soft );
+	color: var( --sb-accent-text );
+}
+.sb-row__chip[ data-type="number" ],
+.sb-row__chip[ data-type="range" ] {
+	background: var( --sb-warn-bg );
+	color: var( --sb-warn );
+}
+.sb-row__chip[ data-type="toggle" ],
+.sb-row__chip[ data-type="checkbox" ] {
+	background: var( --sb-c-green-bg );
+	color: var( --sb-c-green-fg );
+}
+.sb-row__chip[ data-type="select" ],
+.sb-row__chip[ data-type="radio" ] {
+	background: var( --sb-c-purple-bg );
+	color: var( --sb-c-purple-fg );
+}
+.sb-row__chip[ data-type="color" ] {
+	background: var( --sb-c-pink-bg );
+	color: var( --sb-c-pink-fg );
+}
+.sb-row__chip[ data-type="image" ],
+.sb-row__chip[ data-type="gallery" ],
+.sb-row__chip[ data-type="file" ] {
+	background: var( --sb-c-purple-bg );
+	color: var( --sb-c-purple-fg );
+}
+.sb-row__chip[ data-type="link" ],
+.sb-row__chip[ data-type="post" ],
+.sb-row__chip[ data-type="taxonomy" ],
+.sb-row__chip[ data-type="user" ] {
+	background: var( --sb-c-blue-bg );
+	color: var( --sb-c-blue-fg );
+}
+
+.sb-addrow {
+	width: 100%;
+	height: 34px;
+	margin-top: 2px;
+}
+
+/* ---- inspector -------------------------------------------------------- */
+
+.sb-insp {
+	position: relative;
+	flex: 0 0 var( --sb-insp-w, 320px );
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+	background: var( --sb-surface );
+	border-left: 1px solid var( --sb-line );
+}
+.sb-insp__head {
+	flex: 0 0 auto;
+	padding: 12px 14px 0;
+}
+.sb-insp__ident {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-bottom: 10px;
+}
+.sb-insp__chip {
+	flex: 0 0 auto;
+	width: 26px;
+	height: 26px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	border-radius: var( --sb-r );
+	background: var( --sb-c-neutral-bg );
+	color: var( --sb-c-neutral-fg );
+}
+.sb-insp__chip .dashicons {
+	font-size: 15px;
+	width: 15px;
+	height: 15px;
+}
+.sb-insp__text {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+.sb-insp__title {
+	display: block;
+	font-size: 13px;
+	font-weight: 600;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.sb-insp__kind {
+	display: block;
+	font-size: 10.5px;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+	color: var( --sb-faint );
+}
+.sb-insp__body {
+	flex: 1 1 auto;
+	overflow: auto;
+	padding: 0 14px 16px;
+}
+/* Inside a container with nothing selected: where you are, and what to do. */
+.sb-insp__level {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 10px;
+}
+.sb-insp__level p {
+	margin: 4px 0 2px;
+	color: var( --sb-muted );
+	line-height: 1.5;
+}
+.sb-insp__foot {
+	flex: 0 0 auto;
+	padding: 10px 14px;
+	border-top: 1px solid var( --sb-line-soft );
+	background: var( --sb-sunken );
+}
+.sb-insp__snippet {
+	display: block;
+	font-family: var( --sb-mono );
+	font-size: 10.5px;
+	color: var( --sb-ink-3 );
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.sb-insp__none {
+	padding: 28px 8px;
+	text-align: center;
+	color: var( --sb-muted );
+	font-size: 12.5px;
+	text-wrap: pretty;
+}
+
+/* A soft grouped panel inside the inspector. */
+.sb-panel {
+	padding: 12px;
+	border: 1px solid var( --sb-line-2 );
+	border-radius: var( --sb-r-md );
+	background: var( --sb-sunken );
+	margin-bottom: 12px;
+}
+.sb-panel__head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	margin-bottom: 8px;
+}
+.sb-panel > .components-base-control:last-child,
+.sb-panel > .sb-grid2:last-child {
+	margin-bottom: 0;
+}
+
+.sb-grid2 {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 8px;
+	margin-bottom: 12px;
+}
+
+/* Rows listing a container's children or a flexible field's layouts. */
+.sb-sublist {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	margin-bottom: 8px;
+}
+.sb-subrow {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	padding: 6px 8px;
+	border: 1px solid var( --sb-line-2 );
+	border-radius: var( --sb-r );
+	background: var( --sb-surface );
+}
+.sb-subrow .dashicons {
+	font-size: 14px;
+	width: 14px;
+	height: 14px;
+	color: var( --sb-accent-text );
+	flex: 0 0 auto;
+}
+.sb-subrow__name {
+	flex: 1 1 auto;
+	min-width: 0;
+	font-size: 12px;
+	font-weight: 500;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.sb-subrow__key {
+	font-family: var( --sb-mono );
+	font-size: 10.5px;
+	color: var( --sb-ink-4 );
+	white-space: nowrap;
+}
+.sb-subrow__empty {
+	padding: 10px;
+	text-align: center;
+	font-size: 11.5px;
+	color: var( --sb-muted );
+	border: 1px dashed var( --sb-dash );
+	border-radius: var( --sb-r );
+	margin-bottom: 8px;
+}
+
+
+/* ---- conditional logic ------------------------------------------------ */
+
+.sb-logic__intro {
+	margin: 0 0 10px;
+	font-size: 12px;
+	color: var( --sb-ink-3 );
+	text-wrap: pretty;
+}
+.sb-logic__empty {
+	padding: 16px 14px;
+	border: 1px dashed var( --sb-dash );
+	border-radius: var( --sb-r-md );
+	background: var( --sb-sunken );
+	text-align: center;
+}
+.sb-logic__empty-title {
+	font-size: 12.5px;
+	font-weight: 500;
+	margin-bottom: 2px;
+}
+.sb-logic__empty-note {
+	font-size: 11.5px;
+	color: var( --sb-muted );
+	margin-bottom: 10px;
+}
+.sb-rule {
+	border: 1px solid var( --sb-line-2 );
+	border-left: 2px solid var( --sb-warn-border );
+	border-radius: var( --sb-r-md );
+	background: var( --sb-sunken );
+	padding: 10px;
+	margin-bottom: 8px;
+}
+.sb-rule__head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	margin-bottom: 8px;
+}
+.sb-rule__label {
+	font-size: 10px;
+	font-weight: 700;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	color: var( --sb-warn );
+}
+.sb-rule__body {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+.sb-rule__pair {
+	display: flex;
+	gap: 6px;
+	align-items: flex-start;
+}
+.sb-rule__pair > *:first-child {
+	flex: 1 1 0;
+	min-width: 0;
+}
+.sb-rule__pair > *:last-child {
+	flex: 0 0 92px;
+}
+.sb-rule__novalue {
+	flex: 0 0 92px;
+	height: var( --sb-h-sm );
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	color: var( --sb-icon );
+}
+/* A nested group. The left rule makes [A AND B] OR [C] visible without
+   having to read the operators. */
+.sb-group {
+	border: 1px solid var( --sb-line-2 );
+	border-left: 2px solid var( --sb-accent-border );
+	border-radius: var( --sb-r-md );
+	background: var( --sb-surface );
+	padding: 10px;
+	margin-bottom: 8px;
+}
+.sb-group__head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	margin-bottom: 6px;
+}
+.sb-group__label {
+	font-size: 10px;
+	font-weight: 700;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	color: var( --sb-accent-text );
+}
+.sb-logic__actions {
+	display: flex;
+	gap: 6px;
+	flex-wrap: wrap;
+}
+
+/* ---- empty / placeholder states --------------------------------------- */
+
+.sb-empty {
+	flex: 1 1 auto;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 40px 24px;
+	min-width: 0;
+}
+.sb-empty__card {
+	max-width: 420px;
+	text-align: center;
+	background: var( --sb-surface );
+	border: 1px solid var( --sb-line );
+	border-radius: var( --sb-r-xl );
+	padding: 40px 32px;
+}
+.sb-empty__icon {
+	display: inline-flex;
+	width: 44px;
+	height: 44px;
+	align-items: center;
+	justify-content: center;
+	border-radius: var( --sb-r-lg );
+	background: var( --sb-accent-soft );
+	color: var( --sb-accent-text );
+	margin-bottom: 14px;
+}
+.sb-empty__icon .dashicons {
+	font-size: 24px;
+	width: 24px;
+	height: 24px;
+}
+.sb-empty__card h2 {
+	margin: 0 0 6px;
+	font-size: 16px;
+	font-weight: 600;
+}
+.sb-empty__card p {
+	margin: 0 0 18px;
+	color: var( --sb-ink-3 );
+	font-size: 12.5px;
+	text-wrap: pretty;
+}
+.sb-empty__actions {
+	display: flex;
+	gap: 8px;
+	justify-content: center;
+	flex-wrap: wrap;
+}
+.sb-listempty {
+	padding: 16px 10px;
+	text-align: center;
+	font-size: 12px;
+	color: var( --sb-muted );
+}
+.sb-loading {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 32px;
+}
+
+/* ---- notices ---------------------------------------------------------- */
+
+.sb-notices {
+	flex: 0 0 auto;
+	padding: 12px 20px 0;
+	background: var( --sb-page );
+}
+.sb-app .components-notice,
+.sb-vals .components-notice {
+	margin: 0 0 10px;
+	border-radius: var( --sb-r-md );
+	font-size: 12.5px;
+}
+
+/* ---- modals ----------------------------------------------------------- */
+
+.sb-modal .components-modal__header {
+	border-bottom: 1px solid var( --sb-line-soft );
+	height: auto;
+	padding: 14px 18px;
+}
+.sb-modal .components-modal__header .components-modal__header-heading {
+	font-family: var( --sb-sans );
+	font-size: 14px;
+	font-weight: 600;
+	color: var( --sb-ink );
+}
+.sb-modal .components-modal__content {
+	padding: 0;
+	font-family: var( --sb-sans );
+	color: var( --sb-ink );
+	margin-top: 0;
+}
+.sb-modal__body {
+	padding: 14px 18px;
+}
+.sb-modal__body > p {
+	margin: 0 0 12px;
+	font-size: 12.5px;
+	color: var( --sb-ink-3 );
+	text-wrap: pretty;
+}
+.sb-modal__foot {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 12px 18px;
+	border-top: 1px solid var( --sb-line-soft );
+	background: var( --sb-sunken );
+}
+.sb-modal--export .components-modal__frame {
+	max-width: 720px;
+}
+.sb-modal--import .components-modal__frame {
+	max-width: 520px;
+}
+.sb-code {
+	margin: 0;
+	padding: 14px;
+	background: #0f0f18;
+	color: #f2f2f7;
+	border-radius: var( --sb-r-lg );
+	font-family: var( --sb-mono );
+	font-size: 11.5px;
+	line-height: 1.6;
+	overflow: auto;
+	max-height: 320px;
+	white-space: pre;
+	tab-size: 4;
+}
+/* Kept for the execCommand fallback when the clipboard API is unavailable. */
+.sb-code-copysource {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	padding: 0;
+	margin: -1px;
+	overflow: hidden;
+	clip: rect( 0, 0, 0, 0 );
+	border: 0;
+}
+/* Named for the modal, not `sb-file`: the editor bundle's file control already
+   owns that class, and its styles reach the values screen too. */
+.sb-modal__file {
+	font-family: var( --sb-mono );
+	font-size: 11px;
+	background: var( --sb-tint );
+	border: 1px solid var( --sb-line );
+	padding: 2px 6px;
+	border-radius: var( --sb-r-sm );
+	margin-right: 4px;
+}
+
+.sb-summary {
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	border: 1px solid var( --sb-line-2 );
+	border-radius: var( --sb-r-lg );
+	overflow: hidden;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.sb-summary li {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+	padding: 10px 12px;
+	background: var( --sb-sunken );
+	margin: 0;
+}
+.sb-summary__n {
+	flex: 0 0 26px;
+	font-size: 15px;
+	font-weight: 600;
+}
+.sb-summary__what {
+	flex: 1 1 auto;
+	font-size: 12.5px;
+}
+.sb-summary__names {
+	font-family: var( --sb-mono );
+	font-size: 10.5px;
+	color: var( --sb-ink-3 );
+	text-align: right;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.sb-summary li.is-added .sb-summary__n {
+	color: var( --sb-accent-text );
+}
+.sb-summary li.is-skipped {
+	background: var( --sb-warn-bg-soft );
+}
+.sb-summary li.is-skipped .sb-summary__n {
+	color: var( --sb-warn );
+}
+.sb-summary li.is-skipped .sb-summary__what {
+	color: var( --sb-warn );
+}
+.sb-summary__reasons {
+	display: block;
+	margin: 2px 0 0;
+	padding: 0;
+	list-style: none;
+	font-size: 11.5px;
+	color: var( --sb-warn );
+}
+.sb-modal__note {
+	margin: 12px 0 0;
+	font-size: 12px;
+	color: var( --sb-muted );
+}
+
+
+/* ---- wp-components, restyled ------------------------------------------ */
+
+/* The inspector and the values card use the WP controls for their keyboard and
+   screen-reader behaviour, dressed to match the rest of the shell. */
+.sb-app .components-base-control,
+.sb-vals .components-base-control {
+	margin-bottom: 12px;
+	font-family: var( --sb-sans );
+	font-size: 12.5px;
+}
+.sb-app .components-base-control__field,
+.sb-vals .components-base-control__field {
+	margin-bottom: 0;
+}
+.sb-app .components-base-control__label,
+.sb-vals .components-base-control__label,
+.sb-app .components-input-control__label,
+.sb-vals .components-input-control__label {
+	display: block;
+	margin-bottom: 6px;
+	font-size: 10.5px;
+	font-weight: 600;
+	letter-spacing: 0.07em;
+	text-transform: uppercase;
+	color: var( --sb-label );
+}
+.sb-app .components-base-control__help,
+.sb-vals .components-base-control__help {
+	margin: 5px 0 0;
+	font-size: 11px;
+	font-style: normal;
+	color: var( --sb-muted );
+}
+
+.sb-app .components-text-control__input,
+.sb-app .components-textarea-control__input,
+.sb-app .components-select-control__input,
+.sb-vals .components-text-control__input,
+.sb-vals .components-textarea-control__input,
+.sb-vals .components-select-control__input {
+	min-height: var( --sb-h );
+	padding: 0 9px;
+	border: 1px solid var( --sb-control );
+	border-radius: var( --sb-r );
+	background: var( --sb-sunken );
+	box-shadow: none;
+	font-size: 12.5px;
+	color: var( --sb-ink );
+	line-height: 1.4;
+}
+.sb-app .components-textarea-control__input,
+.sb-vals .components-textarea-control__input {
+	padding: 8px 10px;
+	min-height: 64px;
+	line-height: 1.5;
+}
+.sb-app .components-text-control__input:focus,
+.sb-app .components-textarea-control__input:focus,
+.sb-app .components-select-control__input:focus,
+.sb-vals .components-text-control__input:focus,
+.sb-vals .components-textarea-control__input:focus,
+.sb-vals .components-select-control__input:focus {
+	border-color: var( --sb-accent );
+	box-shadow: 0 0 0 1px var( --sb-accent );
+	outline: 2px solid transparent;
+}
+/* The key field reads as code, so it is set as code. */
+.sb-app .sb-mono-input .components-text-control__input {
+	font-family: var( --sb-mono );
+	font-size: 12px;
+}
+
+.sb-app .components-form-toggle.is-checked .components-form-toggle__track,
+.sb-vals .components-form-toggle.is-checked .components-form-toggle__track {
+	background-color: var( --sb-accent );
+	border-color: var( --sb-accent );
+}
+.sb-app .components-form-toggle__input:focus + .components-form-toggle__track,
+.sb-vals .components-form-toggle__input:focus + .components-form-toggle__track {
+	box-shadow: 0 0 0 2px #fff, 0 0 0 4px var( --sb-accent );
+}
+.sb-app .components-toggle-control .components-base-control__label,
+.sb-vals .components-toggle-control .components-base-control__label,
+.sb-app .components-checkbox-control__label,
+.sb-vals .components-checkbox-control__label {
+	text-transform: none;
+	letter-spacing: 0;
+	font-size: 12.5px;
+	font-weight: 400;
+	color: var( --sb-ink );
+	margin-bottom: 0;
+}
+.sb-app .components-checkbox-control__input:checked,
+.sb-vals .components-checkbox-control__input:checked {
+	background: var( --sb-accent );
+	border-color: var( --sb-accent );
+}
+
+/* Small icon buttons inside the inspector — condition rows, option rows. */
+.sb-app .components-button.is-small.has-icon {
+	color: var( --sb-icon );
+}
+.sb-app .components-button.is-small.has-icon:hover:not( :disabled ) {
+	color: var( --sb-ink-2 );
+	background: var( --sb-tint );
+}
+.sb-app .components-button.is-destructive:hover:not( :disabled ) {
+	color: var( --sb-danger );
+	background: var( --sb-danger-bg );
+}
+
+/* Rows of value/label pairs for select, radio and checkbox fields. */
+.sb-optrow {
+	display: flex;
+	align-items: flex-end;
+	gap: 6px;
+	margin-bottom: 6px;
+}
+.sb-optrow > .components-base-control {
+	flex: 1 1 0;
+	min-width: 0;
+	margin-bottom: 0;
+}
+.sb-checkrow {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 2px 16px;
+}
+.sb-checkrow .components-base-control {
+	margin-bottom: 0;
+}
+
+/* ---- narrow screens --------------------------------------------------- */
+
+/* Below this the three panes stop fitting side by side, so the rail and the
+   inspector become sections stacked under the canvas rather than being cut off.
+   The app keeps its own scroll on wide screens; here the page scrolls. */
+@media screen and ( max-width: 1180px ) {
+	.sb-app {
+		height: auto;
+		min-height: calc( 100vh - var( --sb-toolbar ) );
+	}
+	.sb-app__bar {
+		flex-wrap: wrap;
+		height: auto;
+		padding: 8px 14px;
+		gap: 10px;
+	}
+	.sb-app__spacer {
+		display: none;
+	}
+	.sb-app__body {
+		flex-direction: column;
+	}
+	.sb-resizer {
+		display: none;
+	}
+	.sb-rail,
+	.sb-insp {
+		flex: 0 0 auto;
+		border-right: 0;
+		border-left: 0;
+		border-bottom: 1px solid var( --sb-line );
+	}
+	.sb-rail__list {
+		max-height: 260px;
+	}
+	.sb-insp {
+		border-top: 1px solid var( --sb-line );
+		border-bottom: 0;
+	}
+	.sb-insp__body,
+	.sb-canvas__scroll {
+		overflow: visible;
+	}
+	.sb-canvas__foot {
+		position: sticky;
+		bottom: 0;
+		z-index: 5;
+		flex-wrap: wrap;
+	}
+	/* The footer is sticky over a page that scrolls as a whole here, so the last
+	   row would sit underneath it without room left for it. */
+	.sb-canvas__scroll {
+		padding-bottom: 72px;
+	}
+}

@@ -1,0 +1,14 @@
+{
+  "name": "syntaxionblocks",
+  "version": "1.6.1",
+  "description": "Config-as-code custom Gutenberg blocks with theme-overridable PHP templates.",
+  "license": "GPL-2.0-or-later",
+  "scripts": {
+    "build": "wp-scripts build",
+    "start": "wp-scripts start",
+    "lint:js": "wp-scripts lint-js src"
+  },
+  "devDependencies": {
+    "@wordpress/scripts": "^30.0.0"
+  }
+}
